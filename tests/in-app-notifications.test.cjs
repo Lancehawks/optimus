@@ -7,28 +7,43 @@ const root = path.resolve(__dirname, "..");
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), "utf8");
 const exists = (relativePath) => fs.existsSync(path.join(root, relativePath));
 
-test("notifications are limited to project invitations and acceptances", () => {
-  const sql = read("src/lib/notifications/notificationSql.js");
+test("the notification center shows invitations, acceptances and reminders only", async () => {
+  const { VISIBLE_NOTIFICATION_TYPES, notificationPreferenceSqlClause } = await import(
+    path.join(root, "src/lib/notifications/notificationSql.js")
+  );
   const queries = read("src/lib/notifications/notificationQueries.js");
   const projectActivity = read("src/lib/projectActivity.js");
   const preferences = read("src/lib/notificationPreferences.js");
   const migration = read("migrations/20260804_invitation_notifications_only.sql");
 
-  assert.match(sql, /type IN \('project_invitation', 'project_invitation_accepted'\)/);
+  assert.deepEqual(VISIBLE_NOTIFICATION_TYPES, [
+    "project_invitation",
+    "project_invitation_accepted",
+    "event_reminder",
+    "daily_agenda",
+  ]);
+  assert.equal(
+    notificationPreferenceSqlClause("n"),
+    "AND n.type IN ('project_invitation', 'project_invitation_accepted', 'event_reminder', 'daily_agenda')"
+  );
+  // Push tests are delivered but never listed.
+  assert.ok(!VISIBLE_NOTIFICATION_TYPES.includes("push_test"));
   assert.doesNotMatch(queries, /'project_activity'/);
   assert.doesNotMatch(projectActivity, /createProjectActivityNotifications/);
   assert.match(queries, /'project_invitation_accepted'/);
   assert.match(queries, /WHERE \$3 = 'accepted'/);
-  assert.doesNotMatch(preferences, /projectActivity|taskReminders|eventReminders|reminderLeadMinutes/);
+  assert.doesNotMatch(preferences, /projectActivity|taskReminders/);
   assert.match(migration, /DELETE FROM notifications[\s\S]*type NOT IN \('project_invitation', 'project_invitation_accepted'\)/);
   assert.equal(exists("src/app/api/notifications/sync/route.js"), false);
   assert.equal(exists("src/app/api/notifications/[id]/event-completion/route.js"), false);
 });
 
-test("scheduled delivery, cron, and remote push surfaces are retired", () => {
+test("the legacy job queue stays retired; push runs from one cron job", () => {
   const migration = read("migrations/20260731_in_app_notifications_only.sql");
+  const vercel = JSON.parse(read("vercel.json"));
 
-  assert.equal(exists("vercel.json"), false);
+  assert.deepEqual(vercel.crons, [{ path: "/api/jobs/push", schedule: "* * * * *" }]);
+  assert.equal(exists("src/app/api/jobs/push/route.js"), true);
   assert.equal(exists("src/app/api/jobs/integrations/route.js"), false);
   assert.equal(exists("src/app/api/jobs/notifications/route.js"), false);
   assert.equal(exists("src/app/api/notifications/devices/route.js"), false);

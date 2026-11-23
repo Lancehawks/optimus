@@ -58,7 +58,9 @@ test("dashboard uses aggregate reads and Google synchronization runs directly", 
 });
 
 test("Google synchronization has no cron or integration worker", () => {
-  assert.equal(exists("vercel.json"), false);
+  // The only scheduled job is push delivery; nothing syncs Google on a timer.
+  const crons = exists("vercel.json") ? JSON.parse(read("vercel.json")).crons || [] : [];
+  assert.deepEqual(crons.map((cron) => cron.path), ["/api/jobs/push"]);
   assert.equal(exists("src/app/api/jobs/integrations/route.js"), false);
   assert.equal(exists("src/lib/integrationJobs.js"), false);
 });

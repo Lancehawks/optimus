@@ -8,6 +8,11 @@ export function isInvitationNotification(notification) {
   return notification.type === "project_invitation";
 }
 
+// Reminders come from Optimus itself, not from a teammate.
+export function isReminderNotification(notification) {
+  return notification.type === "event_reminder" || notification.type === "daily_agenda";
+}
+
 export function isUnreadNotification(notification) {
   return !notification.read_at;
 }
@@ -29,6 +34,10 @@ export function requiresNotificationAction(notification) {
 }
 
 export function getNotificationHref(notification) {
+  if (isReminderNotification(notification) && notification.metadata?.href?.startsWith("/")) {
+    return notification.metadata.href;
+  }
+
   if (notification.project?.id) {
     return `/projects?project_id=${notification.project.id}`;
   }
@@ -43,6 +52,7 @@ export function getNotificationHref(notification) {
 }
 
 export function getNotificationActionLabel(notification) {
+  if (notification.type === "daily_agenda") return "Open Today";
   if (notification.project?.id) return "Open project";
   if (notification.entity_type === "event") return "Open calendar";
   if (notification.entity_type === "task") return "Open tasks";
@@ -61,6 +71,8 @@ export function getNotificationPersonName(notification) {
 }
 
 export function getNotificationHeadline(notification) {
+  if (isReminderNotification(notification)) return notification.title;
+
   if (isInvitationNotification(notification)) {
     return `${getNotificationPersonName(notification)} invited you to collaborate`;
   }
@@ -69,6 +81,8 @@ export function getNotificationHeadline(notification) {
 }
 
 export function getNotificationBody(notification) {
+  if (isReminderNotification(notification)) return notification.body || "";
+
   if (isInvitationNotification(notification)) {
     const status = getInvitationStatus(notification);
     if (status === "accepted") {

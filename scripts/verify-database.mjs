@@ -23,7 +23,9 @@ requiredTables.push(
   "ai_model_settings",
   "ai_actions",
   "sprints",
-  "sprint_tasks"
+  "sprint_tasks",
+  "push_subscriptions",
+  "push_deliveries"
 );
 const migrationFiles = (await fs.readdir(migrationsDirectory))
   .filter((name) => name.endsWith(".sql"))

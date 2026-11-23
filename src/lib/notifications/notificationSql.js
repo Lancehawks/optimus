@@ -1,6 +1,16 @@
+// Types shown in the notification center. Other types (such as push tests)
+// exist only to be delivered as pushes.
+export const VISIBLE_NOTIFICATION_TYPES = [
+  "project_invitation",
+  "project_invitation_accepted",
+  "event_reminder",
+  "daily_agenda",
+];
+
 export function notificationPreferenceSqlClause(alias) {
   const prefix = alias ? `${alias}.` : "";
-  return `AND ${prefix}type IN ('project_invitation', 'project_invitation_accepted')`;
+  const types = VISIBLE_NOTIFICATION_TYPES.map((type) => `'${type}'`).join(", ");
+  return `AND ${prefix}type IN (${types})`;
 }
 
 export function normalizeNotificationStatus(status) {
