@@ -34,23 +34,31 @@ function createPool() {
   });
 }
 
-// Next.js can reevaluate server modules during development hot reload. Reusing
-// one pool prevents abandoned pools and excess database connections.
-const pool = process.env.NODE_ENV === "production"
-  ? createPool()
-  : (globalThis[POOL_KEY] ||= createPool());
+// The pool is created on first use, not at import, so `next build` (which
+// imports route modules to collect their configuration) needs no database
+// settings. That keeps database credentials out of container image builds.
+// In development, Next.js can reevaluate server modules during hot reload;
+// reusing one pool prevents abandoned pools and excess database connections.
+let productionPool = null;
 
-// node-postgres emits errors from idle clients on the pool. A listener keeps a
-// terminated idle socket from becoming an unhandled process-level error; the
-// pool removes that client and creates a fresh one for the next request.
-if (!pool[POOL_ERROR_HANDLER_KEY]) {
-  pool.on("error", (error) => {
-    console.error("Idle database connection error:", {
-      code: error?.code,
-      message: error?.message,
+export function getPool() {
+  const pool = process.env.NODE_ENV === "production"
+    ? (productionPool ||= createPool())
+    : (globalThis[POOL_KEY] ||= createPool());
+
+  // node-postgres emits errors from idle clients on the pool. A listener keeps
+  // a terminated idle socket from becoming an unhandled process-level error;
+  // the pool removes that client and creates a fresh one for the next request.
+  if (!pool[POOL_ERROR_HANDLER_KEY]) {
+    pool.on("error", (error) => {
+      console.error("Idle database connection error:", {
+        code: error?.code,
+        message: error?.message,
+      });
     });
-  });
-  pool[POOL_ERROR_HANDLER_KEY] = true;
+    pool[POOL_ERROR_HANDLER_KEY] = true;
+  }
+  return pool;
 }
 
 function waitForRetry() {
@@ -69,7 +77,7 @@ async function runWithConnectionRetry(operation) {
 }
 
 export async function query(text, params) {
-  const operation = () => pool.query(text, params);
+  const operation = () => getPool().query(text, params);
   return isReadOnlySql(text) ? runWithConnectionRetry(operation) : operation();
 }
 
@@ -77,12 +85,12 @@ export async function query(text, params) {
 // Most writes must not opt in because a lost response does not prove that the
 // database failed to commit the first attempt.
 export async function queryWithConnectionRetry(text, params) {
-  return runWithConnectionRetry(() => pool.query(text, params));
+  return runWithConnectionRetry(() => getPool().query(text, params));
 }
 
 export async function transaction(callback) {
   // Retrying pool acquisition is safe because no transaction has begun yet.
-  const client = await runWithConnectionRetry(() => pool.connect());
+  const client = await runWithConnectionRetry(() => getPool().connect());
 
   try {
     await client.query("BEGIN");
@@ -101,4 +109,3 @@ export async function transaction(callback) {
   }
 }
 
-export default pool;

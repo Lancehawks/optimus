@@ -65,7 +65,7 @@ mobile/
 Server pieces added for the app and push:
 - `src/lib/push/*`: subscriptions, delivery queue, reminders, Expo and Web Push senders.
 - `src/app/api/notifications/push`: register, status, unregister, and `/test`.
-- `src/app/api/jobs/push`: the every-minute job.
+- `src/lib/push/scheduler.js`: runs the push job every minute inside the server. `src/app/api/jobs/push` runs it on demand.
 - `migrations/20261123_push_notifications.sql`.
 - `src/app/manifest.js` and `public/sw.js`: the installable web app and Web Push.
 

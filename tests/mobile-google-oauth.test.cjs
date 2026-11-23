@@ -192,9 +192,11 @@ test("well-known association routes are runtime generated, cache safe, and relea
     assert.match(route, /"X-Content-Type-Options": "nosniff"/);
   }
   assert.match(health, /mobileAppLinkOrigin: validateMobileAppLinkOrigin\(\)/);
+  // There is no native iOS app unless one is configured; then Apple's file
+  // must be valid too.
   assert.match(
     health,
-    /appleAppSiteAssociation: validateAppleAppSiteAssociation\(\)/
+    /appleAppSiteAssociation: !isIosAppConfigured\(\) \|\| validateAppleAppSiteAssociation\(\)/
   );
   assert.match(health, /androidAssetLinks: validateAndroidAssetLinks\(\)/);
   assert.match(environment, /^MOBILE_APPLE_TEAM_ID=$/m);

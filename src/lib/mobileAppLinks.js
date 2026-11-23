@@ -109,6 +109,12 @@ export function androidAssetLinks(environment = process.env) {
   ];
 }
 
+// There is no native iOS app unless its identity is configured (iPhones use
+// the installed web app), so readiness only checks Apple's file when it is.
+export function isIosAppConfigured(environment = process.env) {
+  return Boolean(environment.MOBILE_APPLE_TEAM_ID?.trim() || environment.MOBILE_IOS_BUNDLE_ID?.trim());
+}
+
 export function validateAppleAppSiteAssociation(environment = process.env) {
   try {
     appleAppSiteAssociation(environment);

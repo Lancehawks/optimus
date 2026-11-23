@@ -29,6 +29,9 @@ jobs:
       TOKEN_ENCRYPTION_KEY: BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
       ALLOW_DATABASE_TESTS: "true"
+      # The production server would otherwise run the push job every minute
+      # against the CI database during end-to-end tests.
+      PUSH_SCHEDULER: "off"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

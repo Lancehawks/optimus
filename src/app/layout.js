@@ -77,7 +77,7 @@ export default function RootLayout({ children }) {
       </head>
       <body className="font-sans antialiased">
         <ToastProvider>{children}</ToastProvider>
-        <Analytics />
+        {process.env.VERCEL ? <Analytics /> : null}
       </body>
     </html>
   );

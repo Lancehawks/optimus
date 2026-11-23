@@ -473,3 +473,42 @@ test("the morning agenda goes out once, within its window", async () => {
   assert.deepEqual(await createDailyAgendaForUser({ db, listEvents: async () => [] }, quietUser, new Date("2026-11-23T03:00:00Z")), []);
   assert.deepEqual(await createDailyAgendaForUser(sources, { ...user, id: quiet }, new Date("2026-11-23T06:00:00Z")), []);
 });
+
+// --- Self-hosting -------------------------------------------------------------------
+
+test("the server runs the push job itself on long-running production hosts", async () => {
+  const { isPushSchedulerEnabled } = await load("src/lib/push/schedulerSettings.js");
+
+  assert.equal(isPushSchedulerEnabled({ NODE_ENV: "production" }), true);
+  assert.equal(isPushSchedulerEnabled({ NODE_ENV: "production", PUSH_SCHEDULER: "off" }), false);
+  assert.equal(isPushSchedulerEnabled({ NODE_ENV: "development" }), false);
+  assert.equal(isPushSchedulerEnabled({ NODE_ENV: "development", PUSH_SCHEDULER: "on" }), true);
+  // Serverless timers don't survive between requests.
+  assert.equal(isPushSchedulerEnabled({ NODE_ENV: "production", VERCEL: "1" }), false);
+});
+
+test("only the configured proxy header can set the client IP", async () => {
+  const { getClientIp } = await load("src/lib/clientIp.js");
+  // A minimal stand-in for Request#headers (lower-cased lookups).
+  const request = (headers) => ({
+    headers: { get: (name) => headers[Object.keys(headers).find((key) => key.toLowerCase() === name)] ?? null },
+  });
+  const spoofed = { "x-vercel-forwarded-for": "6.6.6.6", "cf-connecting-ip": "6.6.6.6" };
+
+  // Coolify's Traefik sets X-Real-Ip; headers a client can set itself are ignored.
+  assert.equal(getClientIp(request({ ...spoofed, "x-real-ip": "203.0.113.7" }), {}), "203.0.113.7");
+  assert.equal(getClientIp(request(spoofed), {}), null);
+  assert.equal(
+    getClientIp(request({ "x-forwarded-for": "198.51.100.2, 10.0.0.1" }), { CLIENT_IP_HEADER: "X-Forwarded-For" }),
+    "198.51.100.2"
+  );
+  assert.equal(getClientIp(request({ "cf-connecting-ip": "192.0.2.9" }), { CLIENT_IP_HEADER: "cf-connecting-ip" }), "192.0.2.9");
+  assert.equal(getClientIp(request({ "x-vercel-forwarded-for": "192.0.2.10" }), { VERCEL: "1" }), "192.0.2.10");
+});
+
+test("readiness checks Apple's association file only when an iOS app exists", async () => {
+  const { isIosAppConfigured } = await load("src/lib/mobileAppLinks.js");
+  assert.equal(isIosAppConfigured({}), false);
+  assert.equal(isIosAppConfigured({ MOBILE_APPLE_TEAM_ID: " ", MOBILE_IOS_BUNDLE_ID: "" }), false);
+  assert.equal(isIosAppConfigured({ MOBILE_IOS_BUNDLE_ID: "com.lancehawks.optimus" }), true);
+});

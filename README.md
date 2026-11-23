@@ -29,7 +29,16 @@ The interface follows one system described in [docs/design-system.md](docs/desig
 
 Run `npm run verify` before a release. It runs linting, tests, the production build, and the production dependency audit. CI runs the same checks for every pull request.
 
-The public readiness endpoint is `GET /api/health`. In production it stays unhealthy until the database, token-encryption key, public URL, password-reset email delivery, mobile OAuth return origin, and both native-app association files are configured.
+The public readiness endpoint is `GET /api/health`. In production it stays unhealthy until all of these are configured:
+
+- the database
+- the token-encryption key
+- the public URL
+- password-reset email delivery
+- the mobile OAuth return origin
+- the Android app-association file (Apple's too, but only once an iOS app's identity is set)
+
+`GET /api/health/live` is the liveness check for the container: it answers whenever the server is up.
 
 Before the first production deployment:
 
@@ -39,6 +48,29 @@ Before the first production deployment:
 2. Run `npm run db:migrate` followed by `npm run db:verify`.
 3. Take a verified database backup, run `npm run tokens:verify`, and use `npm run tokens:encrypt` if token migration is required.
 4. Deploy the verified commit and run `npm run prod:verify` against its production URL.
+
+## Deploying with Coolify
+
+Optimus runs as a single Docker container built from the repository's `Dockerfile`. These steps are for Coolify on a VPS such as a Hostinger KVM.
+
+1. **Create the app.** In Coolify, add a new resource: **Application → GitHub** (connect the private repository through Coolify's GitHub App). Pick the branch, then:
+   - set **Build Pack** to **Dockerfile**
+   - set **Ports Exposes** to `3000`
+   - set the domain, for example `https://optimus.lancehawks.com`
+
+   Point the domain's DNS A record at the server. Coolify obtains the HTTPS certificate.
+2. **Set the environment variables** from `.env.example`. Mark `NEXT_PUBLIC_SITE_URL` as a **Build Variable** as well, because the browser bundle inlines it. Everything else is runtime only, and the build never needs the database.
+3. **Health check.** The image declares one against `/api/health/live`. If you configure Coolify's own health check, use that same path and port 3000. Don't use `/api/health` there: it reports configuration readiness, and a container restart can't fix configuration.
+4. **Deploy.** Each container start applies database migrations first (the same script as `npm run db:migrate`), then starts the server. Migrations take an advisory lock, so overlapping containers during a redeploy are safe.
+
+Notes:
+
+- **The server runs the push job every minute itself**, so no cron is needed. One replica is enough; more are safe because every step is idempotent, just redundant. Set `PUSH_SCHEDULER=off` only if something else calls `/api/jobs/push`.
+- **Client IP.** Rate limits and the sessions list read the address from `CLIENT_IP_HEADER`. The default `x-real-ip` is the header Coolify's default proxy (Traefik) sets. If you switched Coolify to Caddy, use `x-forwarded-for`. If DNS is proxied through Cloudflare (orange cloud), use `cf-connecting-ip`. After deploying, check that **Settings → Sessions** shows your real IP.
+- **Database.** Either keep the hosted database (`DATABASE_URL`) or add PostgreSQL 17 on the same server as a Coolify database resource, with scheduled backups to S3-compatible storage. With the every-minute job, a scale-to-zero database such as Neon never suspends.
+- **Uploads** keep using Vercel Blob through `BLOB_READ_WRITE_TOKEN`, which works from any host. Vercel Analytics is only loaded on Vercel.
+- **The release identifier** in `/api/health` and logs comes from `SOURCE_COMMIT`. Enable **Include Source Commit in Build** in Coolify to fill it.
+- **Moving the domain** to a new server changes nothing else, as long as `NEXT_PUBLIC_SITE_URL`, `GOOGLE_REDIRECT_URI` and `MOBILE_GOOGLE_OAUTH_RETURN_URL` keep the same origin. If the origin changes, update all three, plus the redirect URI in the Google Cloud console.
 
 ## Database operations
 
@@ -99,7 +131,7 @@ How it works:
 - Devices register with `POST /api/notifications/push` (`GET` for status, `DELETE` to stop). A registration belongs to the session that made it: signing out, revoking the session, or its expiry removes it.
   - Destinations are stored encrypted with `TOKEN_ENCRYPTION_KEY`.
   - Web Push endpoints must belong to a browser push service. The server never posts to other hosts.
-- `GET /api/jobs/push` runs every minute (`vercel.json`). Vercel sends `Authorization: Bearer $CRON_SECRET`. Each run:
+- The server runs the push job every minute itself (`src/lib/push/scheduler.js`, started from `src/instrumentation.js` in production). Each run:
   1. Creates due reminders for every active member:
      - One per event occurrence, `reminderLeadMinutes` before it starts (default 10). Covered events are the member's own and project events they can see, but not teammates' focus or time blocks.
      - One agenda per day at `dailyAgendaTime` (default 08:00, in the member's time zone). It is skipped on empty days.
@@ -116,9 +148,10 @@ Configuration:
 - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and optionally `VAPID_SUBJECT`.
   - Generate the keys once with `npx web-push generate-vapid-keys`.
   - Rotating them makes every browser re-subscribe on its next visit.
-- `CRON_SECRET`: 16+ random characters.
+- `PUSH_SCHEDULER`: leave empty. Set it to `off` to stop the server running the job, for example when an external scheduler calls `GET /api/jobs/push` every minute instead.
+- `CRON_SECRET`: 16+ random characters. Needed only for calling `GET /api/jobs/push` (with `Authorization: Bearer $CRON_SECRET`); the endpoint refuses every call when it's unset.
 - `EXPO_PUSH_ACCESS_TOKEN`: only needed if "enhanced push security" is on in the Expo project.
-- The every-minute schedule needs a Vercel plan that allows per-minute cron jobs. Otherwise, call `GET /api/jobs/push` every minute from another scheduler with the same `Authorization` header. Each run also wakes the database, so a scale-to-zero Postgres stays awake.
+- Each run touches the database, so a scale-to-zero Postgres stays awake.
 
 ## Mobile Google Calendar OAuth
 
@@ -162,6 +195,6 @@ Connecting Google, opening the Calendar page, or pressing Sync reconciles calend
 - PostgreSQL with TLS and automated backups
 - Resend credentials for password reset mail
 - Google OAuth credentials and a verified mobile App/Universal Link when Calendar integration is enabled
-- A per-minute cron (Vercel Cron, or any scheduler) for reminders and push delivery, with `CRON_SECRET`, VAPID keys for Web Push, and Firebase/EAS credentials for the Android app
+- A long-running server or container (the push job runs inside it), VAPID keys for Web Push, and Firebase/EAS credentials for the Android app
 
-Keep `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, `VAPID_PRIVATE_KEY`, database credentials, OAuth credentials, and mail keys in the hosting provider’s secret manager. Do not commit `.env.local`.
+Keep `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, `VAPID_PRIVATE_KEY`, database credentials, OAuth credentials, and mail keys in the hosting provider’s secret manager (Coolify's environment variables). Do not commit `.env.local`.

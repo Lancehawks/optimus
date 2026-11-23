@@ -7,7 +7,7 @@ The Optimus Android app: Expo SDK 58, Expo Router and EAS Build. It talks to the
 ## How push works
 
 1. The app asks for notification permission, gets an Expo push token, and registers it with `POST /api/notifications/push`. The registration is tied to the app's session, so signing out stops pushes to the phone.
-2. The server's every-minute job (`/api/jobs/push`, scheduled in `vercel.json`) does the rest:
+2. The server's every-minute push job (it runs inside the server; see the root `README.md`) does the rest:
    - It creates event reminders and the morning agenda.
    - It sends them, along with project invitations, through Expo's push service (FCM underneath).
    - It checks Expo's receipts and drops uninstalled devices.
@@ -33,13 +33,12 @@ You need a free [Expo](https://expo.dev) account and a [Firebase](https://consol
    npx eas-cli@latest credentials
    ```
    Choose **Android → production → Google Service Account → Push Notifications (FCM V1) → Upload a new service account key**. Don't commit the key file; `.gitignore` covers the usual names.
-4. On the server (Vercel), set:
-   - `CRON_SECRET`: any 16+ random characters. Vercel Cron sends it automatically.
+4. On the server (Coolify environment variables), set:
    - `MOBILE_ANDROID_PACKAGE_NAME=com.lancehawks.optimus`
    - `MOBILE_ANDROID_SHA256_FINGERPRINTS`: the **SHA-256** fingerprint of the signing key EAS created. Find it with `npx eas-cli@latest credentials` → Android → Keystore. This verifies the Google Calendar App Link.
    - `MOBILE_GOOGLE_OAUTH_RETURN_URL=https://optimus.lancehawks.com/mobile/oauth/google`
 
-   Then apply the database migration: `npm run db:migrate` at the repo root.
+   Redeploy. The container applies the database migration when it starts.
 
 ## Building and installing (APK, no Play Store)
 

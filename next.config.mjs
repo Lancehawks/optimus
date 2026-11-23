@@ -1,6 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // The Docker image (Dockerfile) runs the self-contained server that
+  // `output: "standalone"` produces; local `next start` and CI keep the default.
+  ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" } : {}),
   // Keeps recently visited pages mounted (hidden) instead of unmounting them,
   // so switching back restores their state, scroll and editors instantly.
   cacheComponents: true,

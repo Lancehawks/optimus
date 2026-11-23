@@ -38,11 +38,14 @@ test("the notification center shows invitations, acceptances and reminders only"
   assert.equal(exists("src/app/api/notifications/[id]/event-completion/route.js"), false);
 });
 
-test("the legacy job queue stays retired; push runs from one cron job", () => {
+test("the legacy job queue stays retired; the server runs the push job itself", () => {
   const migration = read("migrations/20260731_in_app_notifications_only.sql");
-  const vercel = JSON.parse(read("vercel.json"));
+  const instrumentation = read("src/instrumentation.js");
 
-  assert.deepEqual(vercel.crons, [{ path: "/api/jobs/push", schedule: "* * * * *" }]);
+  // No platform cron: the long-running server schedules the job, and the
+  // authenticated endpoint remains for external schedulers.
+  assert.equal(exists("vercel.json"), false);
+  assert.match(instrumentation, /process\.env\.NEXT_RUNTIME === "nodejs"[\s\S]*isPushSchedulerEnabled\(\)[\s\S]*startPushScheduler\(\)/);
   assert.equal(exists("src/app/api/jobs/push/route.js"), true);
   assert.equal(exists("src/app/api/jobs/integrations/route.js"), false);
   assert.equal(exists("src/app/api/jobs/notifications/route.js"), false);
