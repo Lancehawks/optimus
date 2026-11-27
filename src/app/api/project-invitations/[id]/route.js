@@ -2,6 +2,7 @@ import { query } from "@/lib/db";
 import { withAuth, apiResponse, apiError } from "@/lib/apiUtils";
 import { recordProjectActivityAfterResponse } from "@/lib/collaborationActivity";
 import { updateProjectInvitationNotification } from "@/lib/notifications";
+import { queuePushAfterResponse } from "@/lib/push/queue";
 
 export const PATCH = withAuth(async (request, { params }) => {
   try {
@@ -48,11 +49,12 @@ export const PATCH = withAuth(async (request, { params }) => {
         entityTitle: request.user.full_name || "a collaborator",
       });
 
-      await updateProjectInvitationNotification({
+      const updated = await updateProjectInvitationNotification({
         invitationId: result.rows[0].id,
         inviteeUserId: request.user.id,
         status: "accepted",
       });
+      queuePushAfterResponse([updated?.acceptedNotificationId]);
 
       return apiResponse({
         invitation: {

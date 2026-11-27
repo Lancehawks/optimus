@@ -29,7 +29,16 @@ The interface follows one system described in [docs/design-system.md](docs/desig
 
 Run `npm run verify` before a release. It runs linting, tests, the production build, and the production dependency audit. CI runs the same checks for every pull request.
 
-The public readiness endpoint is `GET /api/health`. In production it stays unhealthy until the database, token-encryption key, public URL, password-reset email delivery, mobile OAuth return origin, and both native-app association files are configured.
+The public readiness endpoint is `GET /api/health`. In production it stays unhealthy until all of these are configured:
+
+- the database
+- the token-encryption key
+- the public URL
+- password-reset email delivery
+- the mobile OAuth return origin
+- the Android app-association file (Apple's too, but only once an iOS app's identity is set)
+
+`GET /api/health/live` is the liveness check for the container: it answers whenever the server is up.
 
 Before the first production deployment:
 
@@ -39,6 +48,29 @@ Before the first production deployment:
 2. Run `npm run db:migrate` followed by `npm run db:verify`.
 3. Take a verified database backup, run `npm run tokens:verify`, and use `npm run tokens:encrypt` if token migration is required.
 4. Deploy the verified commit and run `npm run prod:verify` against its production URL.
+
+## Deploying with Coolify
+
+Optimus runs as a single Docker container built from the repository's `Dockerfile`. These steps are for Coolify on a VPS such as a Hostinger KVM.
+
+1. **Create the app.** In Coolify, add a new resource: **Application → GitHub** (connect the private repository through Coolify's GitHub App). Pick the branch, then:
+   - set **Build Pack** to **Dockerfile**
+   - set **Ports Exposes** to `3000`
+   - set the domain, for example `https://optimus.lancehawks.com`
+
+   Point the domain's DNS A record at the server. Coolify obtains the HTTPS certificate.
+2. **Set the environment variables** from `.env.example`. Mark `NEXT_PUBLIC_SITE_URL` as a **Build Variable** as well, because the browser bundle inlines it. Everything else is runtime only, and the build never needs the database.
+3. **Health check.** The image declares one against `/api/health/live`. If you configure Coolify's own health check, use that same path and port 3000. Don't use `/api/health` there: it reports configuration readiness, and a container restart can't fix configuration.
+4. **Deploy.** Each container start applies database migrations first (the same script as `npm run db:migrate`), then starts the server. Migrations take an advisory lock, so overlapping containers during a redeploy are safe.
+
+Notes:
+
+- **The server runs the push job every minute itself**, so no cron is needed. One replica is enough; more are safe because every step is idempotent, just redundant. Set `PUSH_SCHEDULER=off` only if something else calls `/api/jobs/push`.
+- **Client IP.** Rate limits and the sessions list read the address from `CLIENT_IP_HEADER`. The default `x-real-ip` is the header Coolify's default proxy (Traefik) sets. If you switched Coolify to Caddy, use `x-forwarded-for`. If DNS is proxied through Cloudflare (orange cloud), use `cf-connecting-ip`. After deploying, check that **Settings → Sessions** shows your real IP.
+- **Database.** Either keep the hosted database (`DATABASE_URL`) or add PostgreSQL 17 on the same server as a Coolify database resource, with scheduled backups to S3-compatible storage. With the every-minute job, a scale-to-zero database such as Neon never suspends.
+- **Uploads** keep using Vercel Blob through `BLOB_READ_WRITE_TOKEN`, which works from any host. Vercel Analytics is only loaded on Vercel.
+- **The release identifier** in `/api/health` and logs comes from `SOURCE_COMMIT`. Enable **Include Source Commit in Build** in Coolify to fill it.
+- **Moving the domain** to a new server changes nothing else, as long as `NEXT_PUBLIC_SITE_URL`, `GOOGLE_REDIRECT_URI` and `MOBILE_GOOGLE_OAUTH_RETURN_URL` keep the same origin. If the origin changes, update all three, plus the redirect URI in the Google Cloud console.
 
 ## Database operations
 
@@ -85,13 +117,41 @@ The public account-deletion resource is `GET /account-deletion`. It documents th
 
 Changing a password through `PUT /api/auth/profile` requires the current password, is rate limited, and transactionally deletes every session except the exact session making the request. The retained session keeps its existing opaque credential, so the web and mobile response contract does not change; revoking the other session rows also removes pending OAuth flows.
 
-## In-app notifications
+## Notifications and push
 
-Notifications are deliberately limited to project invitations and accepted project invitations. Invited users receive an actionable notification, and inviters receive a notification only when an invitation is accepted. Ordinary project activity remains in the project history but does not enter the notification center. No notification scheduler, device registration, remote push provider, or third-party notification delivery service is required.
+The notification center lists project invitations, accepted invitations, **event reminders** and the **morning agenda**. Ordinary project activity stays in the project history and does not create notifications.
 
-The development client does not poll for notifications. It refreshes on initial load, when the browser tab becomes visible, and when the notification panel opens. Deployed clients additionally refresh every ten minutes while visible.
+The same notifications are delivered as pushes to every device a member turns on:
 
-Task reminders, event reminders, completion prompts, mobile notification sounds, and lock-screen push messages are not part of this deployment. The web client may play its own sound while open. Migration `20260731_in_app_notifications_only.sql` removes queued notification jobs, legacy scheduled alerts, stored push tokens, and push-delivery tables.
+- **Android app** (`mobile/`): through Expo's push service (FCM). See `mobile/README.md`.
+- **Browsers and the installed web app**: through Web Push (VAPID). This is the iPhone path. Install Optimus from Safari with **Share → Add to Home Screen**, open it, and turn on push in **Settings → Notifications**. iOS 16.4 or later only offers push to home-screen apps.
+
+How it works:
+
+- Devices register with `POST /api/notifications/push` (`GET` for status, `DELETE` to stop). A registration belongs to the session that made it: signing out, revoking the session, or its expiry removes it.
+  - Destinations are stored encrypted with `TOKEN_ENCRYPTION_KEY`.
+  - Web Push endpoints must belong to a browser push service. The server never posts to other hosts.
+- The server runs the push job every minute itself (`src/lib/push/scheduler.js`, started from `src/instrumentation.js` in production). Each run:
+  1. Creates due reminders for every active member:
+     - One per event occurrence, `reminderLeadMinutes` before it starts (default 10). Covered events are the member's own and project events they can see, but not teammates' focus or time blocks.
+     - One agenda per day at `dailyAgendaTime` (default 08:00, in the member's time zone). It is skipped on empty days.
+  2. Sends every pending push.
+  3. Retries temporary failures with backoff.
+  4. Reads Expo receipts and deletes devices that were uninstalled or unsubscribed.
+- Pushes not sent within an hour are dropped. Each step is idempotent: reminders carry a per-member `dedupe_key`, and deliveries are unique per notification and device.
+- Invitation pushes go out right after the response (`after()`). The job's sweep catches any that were missed.
+- Members choose reminders, lead time, agenda time, invitation pushes, lock-screen previews and sound in **Settings → Notifications**. `PUT /api/notifications/preferences` merges partial updates.
+- **Send test** in Settings pushes to all of the member's devices and reports each push service's answer.
+
+Configuration:
+
+- `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and optionally `VAPID_SUBJECT`.
+  - Generate the keys once with `npx web-push generate-vapid-keys`.
+  - Rotating them makes every browser re-subscribe on its next visit.
+- `PUSH_SCHEDULER`: leave empty. Set it to `off` to stop the server running the job, for example when an external scheduler calls `GET /api/jobs/push` every minute instead.
+- `CRON_SECRET`: 16+ random characters. Needed only for calling `GET /api/jobs/push` (with `Authorization: Bearer $CRON_SECRET`); the endpoint refuses every call when it's unset.
+- `EXPO_PUSH_ACCESS_TOKEN`: only needed if "enhanced push security" is on in the Expo project.
+- Each run touches the database, so a scale-to-zero Postgres stays awake.
 
 ## Mobile Google Calendar OAuth
 
@@ -128,12 +188,13 @@ Before submitting either store build, fetch both public endpoints over HTTPS, co
 
 The existing web flow remains `GET /api/google/auth` with cookie authentication and still returns `{ "url": "..." }`; it now receives the same opaque one-time state and PKCE protection.
 
-Connecting Google, opening the Calendar page, or pressing Sync reconciles calendars and events immediately. Optimus first pushes pending local changes to Google and then imports Google changes. The Google primary calendar becomes the default, so new events are pushed immediately after the local transaction commits. There is no cron worker or deferred integration queue. Deliberately selected local-only calendars never push events to Google.
+Connecting Google, opening the Calendar page, or pressing Sync reconciles calendars and events immediately. Optimus first pushes pending local changes to Google and then imports Google changes. The Google primary calendar becomes the default, so new events are pushed immediately after the local transaction commits. Google sync has no cron worker or deferred integration queue. Deliberately selected local-only calendars never push events to Google.
 
 ## Required production services
 
 - PostgreSQL with TLS and automated backups
 - Resend credentials for password reset mail
 - Google OAuth credentials and a verified mobile App/Universal Link when Calendar integration is enabled
+- A long-running server or container (the push job runs inside it), VAPID keys for Web Push, and Firebase/EAS credentials for the Android app
 
-Keep `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, database credentials, OAuth credentials, and mail keys in the hosting provider’s secret manager. Do not commit `.env.local`.
+Keep `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, `VAPID_PRIVATE_KEY`, database credentials, OAuth credentials, and mail keys in the hosting provider’s secret manager (Coolify's environment variables). Do not commit `.env.local`.

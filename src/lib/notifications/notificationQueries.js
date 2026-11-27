@@ -109,14 +109,18 @@ export async function updateProjectInvitationNotification({
        ON CONFLICT DO NOTHING
        RETURNING id
      )
-     SELECT id FROM updated_invitation
+     SELECT id, 'invitee' AS recipient FROM updated_invitation
      UNION ALL
-     SELECT id FROM accepted_notification
-     LIMIT 1`,
+     SELECT id, 'inviter' AS recipient FROM accepted_notification`,
     [invitationId, inviteeUserId, status]
   );
 
-  return result.rows[0] || null;
+  if (result.rows.length === 0) return null;
+  return {
+    id: result.rows[0].id,
+    // The inviter's "accepted" notification, which is pushed to them.
+    acceptedNotificationId: result.rows.find((row) => row.recipient === "inviter")?.id || null,
+  };
 }
 
 export async function listUnreadNotifications(

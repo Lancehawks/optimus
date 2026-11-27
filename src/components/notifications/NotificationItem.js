@@ -12,7 +12,9 @@ import {
   isUnreadNotification,
   isInvitationNotification,
   isPendingInvitationNotification,
+  isReminderNotification,
 } from "@/components/notifications/notificationDisplay";
+import { BellIcon } from "@/components/notifications/NotificationIcons";
 
 const VISIBLE_READ_DELAY_MS = 4000;
 
@@ -102,7 +104,13 @@ export default function NotificationItem({
     >
       {unread && <span className="absolute left-1.5 top-[1.15rem] h-1.5 w-1.5 rounded-full bg-brand-500" aria-label="Unread" />}
       <div className="flex gap-3">
-        <Avatar src={person?.avatar_url} name={personName} alt={personName} size="sm" />
+        {isReminderNotification(notification) ? (
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-secondary text-muted">
+            <BellIcon />
+          </span>
+        ) : (
+          <Avatar src={person?.avatar_url} name={personName} alt={personName} size="sm" />
+        )}
         <div className="min-w-0 flex-1">
           <p className={cn("text-sm leading-5", unread ? "font-medium text-heading" : "text-body")}>
             {getNotificationHeadline(notification)}

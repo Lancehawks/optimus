@@ -13,6 +13,7 @@ import { UPLOAD_RULES } from "@/lib/uploadRules";
 import PageHeader from "@/components/layout/PageHeader";
 import { useTheme } from "@/context/ThemeContext";
 import InvitationsPanel from "@/components/settings/InvitationsPanel";
+import NotificationSettings from "@/components/settings/NotificationSettings";
 import AssistantSettings from "@/components/settings/AssistantSettings";
 import MemorySettings from "@/components/settings/MemorySettings";
 import ApiKeysSettings from "@/components/settings/ApiKeysSettings";
@@ -344,6 +345,14 @@ export default function SettingsPage() {
         description="What the assistant should know about you. It reads these at the start of each new conversation."
       >
         <MemorySettings />
+      </SettingsSection>
+
+      <SettingsSection
+        id="notifications"
+        title="Notifications"
+        description="Reminders and updates on your phone and computer, even when Optimus is closed."
+      >
+        <NotificationSettings />
       </SettingsSection>
 
       <SettingsSection

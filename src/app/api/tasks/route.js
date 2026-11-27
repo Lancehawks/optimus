@@ -97,7 +97,8 @@ export const GET = withAuth(async (request) => {
     ]);
     if (cursor.error) return apiError(cursor.error);
 
-    if (status && !TASK_STATUSES.includes(status)) {
+    // status=open lists every unfinished task (to do, in progress, on hold).
+    if (status && status !== "open" && !TASK_STATUSES.includes(status)) {
       return apiError("Status filter is invalid");
     }
     if (priority && !TASK_PRIORITIES.includes(priority)) {
@@ -144,7 +145,9 @@ export const GET = withAuth(async (request) => {
       params.push(sprintId);
     }
 
-    if (status) {
+    if (status === "open") {
+      conditions.push("t.status != 'done'");
+    } else if (status) {
       conditions.push(`t.status = $${paramIndex++}`);
       params.push(status);
     }

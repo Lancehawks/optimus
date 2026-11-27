@@ -2,541 +2,141 @@
 
 ## Overview
 
-Native mobile app for Optimus — a personal command center. The app connects to the existing Next.js backend API, sharing the same PostgreSQL database and authentication system.
+Optimus on phones, for the Lancehawks team (4–5 people). Two routes, both connected to the existing Next.js API, database and sessions:
 
-**Sections:** Dashboard, Tasks, Calendar, Notes, Resources, Habits (Routines)
+| Platform | How | Why |
+|---|---|---|
+| **Android** | Native app in `mobile/` (Expo + React Native), installed as an APK built by EAS | Full native experience and push through FCM; no Play Store review needed for a small team |
+| **iPhone** | The web app installed from Safari (**Share → Add to Home Screen**) with Web Push | Needs no Apple Developer account. A free Apple ID can sideload a dev build, but it expires every 7 days and can't receive push. iOS 16.4+ gives home-screen web apps real push. |
+
+A native iOS build can come later from the same Expo code if an Apple Developer account is ever added.
+
+**Modules:** Today (with Routines), Tasks, Calendar, Notes, Projects, Sprints, Library, Assistant, Notifications, Settings. Whiteboards stay view-only on phones; the Founder Lobby and Admin stay web-only.
+
+---
+
+## Decisions
+
+- **Distribution:** sideloaded APK from `eas build --profile preview`. JavaScript fixes ship over the air with `eas update`. If update friction grows, move to Play Console's internal testing track (the organization account is exempt from the 12-tester rule). The `production` profile already builds the `.aab`.
+- **Push:** real-time and server-driven, one pipeline for Android (Expo push → FCM) and web/iPhone (Web Push). See the root `README.md`, "Notifications and push".
+- **Notes:** the web stores BlockNote JSON (`notes.content_blocks`) with HTML alongside. The app will run the actual BlockNote editor inside an Expo DOM component (`'use dom'`), so notes round-trip exactly. A TipTap-based native editor would lose formatting.
+- **Session token:** `expo-secure-store` (Android Keystore), not MMKV.
 
 ---
 
 ## Tech Stack
 
-| Layer | Choice | Rationale |
-|-------|--------|-----------|
-| Framework | **React Native + Expo** | Shared JS/React knowledge with web app, single codebase for iOS + Android |
-| Navigation | **Expo Router** | File-based routing (mirrors Next.js App Router patterns) |
-| Styling | **NativeWind v4** | Tailwind CSS for React Native — reuse design tokens from web |
-| State | **Zustand** | Lightweight, no boilerplate, works well with React Native |
-| Data Fetching | **TanStack Query (React Query)** | Caching, background refetch, optimistic updates, offline support |
-| Rich Text | **10tap-editor** (TipTap-based RN editor) | Compatible with existing TipTap content format |
-| Calendar | **react-native-calendars** | Month/week views, customizable theming |
-| Drag & Drop | **react-native-draggable-flatlist** | For task reordering, checklist items, day plan blocks |
-| Storage | **MMKV** (via react-native-mmkv) | Fast local key-value store for auth tokens, preferences, offline cache |
-| Animations | **react-native-reanimated** | Smooth 60fps animations for transitions, gestures |
-| Gestures | **react-native-gesture-handler** | Swipe actions on list items, pull-to-refresh |
-| Icons | **lucide-react-native** | Same icon set as web app |
-| HTTP | **axios** | Same as web app's api.js service layer |
+| Layer | Choice |
+|---|---|
+| Framework | Expo SDK 58, React Native 0.88, React 19.3, TypeScript |
+| Navigation | Expo Router (`mobile/src/app`), bottom tabs and stack |
+| Data | TanStack Query (mirrors the web hooks in `src/hooks`) |
+| Auth storage | `expo-secure-store` |
+| Push | `expo-notifications`, with Android channels "reminders" and "updates" |
+| Rich text | BlockNote through an Expo DOM component |
+| Shared code | Pure modules from `src/lib` (`@shared/*`): time zones, quick capture, time blocking |
+| Icons | `@expo/vector-icons` (Feather) |
+| Build | EAS Build and EAS Update |
 
 ---
 
-## Design System (Ported from Web)
+## Design
 
-### Color Tokens
-
-The mobile app reuses the exact same color palette from `globals.css`:
-
-```
-Brand (Teal):
-  brand-50:  #f0fdfa    brand-500: #14b8a6
-  brand-100: #ccfbf1    brand-600: #0d9488
-  brand-200: #99f6e4    brand-700: #0f766e
-  brand-300: #5eead4    brand-800: #115e59
-  brand-400: #2dd4bf    brand-900: #134e4a
-
-Neutral (Cool Slate — dark-first):
-  neutral-0:   #ffffff    neutral-500: #374151
-  neutral-25:  #f7f8fa    neutral-600: #252b37
-  neutral-50:  #eef0f4    neutral-700: #1c2130
-  neutral-100: #d5d9e2    neutral-800: #151923
-  neutral-200: #a1a8b8    neutral-900: #0f1219
-  neutral-300: #6b7280    neutral-950: #0a0c10
-  neutral-400: #4b5563
-
-Semantic:
-  danger:  #f87171 (red-500)     danger-hover:  #ef4444 (red-600)
-  success: #34d399 (green-500)   success-hover: #10b981 (green-600)
-  warning: #fbbf24 (amber-500)   warning-hover: #f59e0b (amber-600)
-  info:    #60a5fa (blue-500)    info-hover:    #3b82f6 (blue-600)
-
-Surface Mapping:
-  bg-canvas:          neutral-900 (#0f1219)  — app background
-  bg-surface:         neutral-800 (#151923)  — cards, sheets
-  bg-surface-raised:  neutral-700 (#1c2130)  — elevated cards, active states
-  bg-surface-input:   neutral-800 (#151923)  — text inputs
-  border-default:     neutral-600 (#252b37)
-  border-light:       neutral-700 (#1c2130)
-
-Text:
-  text-heading:     neutral-0   (#ffffff)
-  text-body:        neutral-100 (#d5d9e2)
-  text-muted:       neutral-300 (#6b7280)
-  text-placeholder:  neutral-400 (#4b5563)
-  text-disabled:    neutral-500 (#374151)
-```
-
-### Typography
-
-```
-Font: Inter (via expo-font or @expo-google-fonts/inter)
-
-Display:    32px / 36px / 800 / -0.03em  — page titles
-H1:         28px / 34px / 700 / -0.025em — section headers
-H2:         22px / 28px / 700 / -0.02em  — card titles
-H3:         18px / 24px / 600             — subsection
-H4:         16px / 22px / 600             — list group headers
-Body:       16px / 26px / 400             — default text
-Body-sm:    14px / 22px / 400             — secondary text
-Caption:    13px / 18px / 400             — timestamps, metadata
-Overline:   12px / 18px / 600 / 0.06em / uppercase — labels
-```
-
-### Spacing & Radii
-
-```
-Spacing scale: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64
-Radii:
-  sm: 4     md: 6     lg: 10    xl: 14    2xl: 18    full: 9999
-```
-
-### Shadows (iOS + Android)
-
-```
-Card:     iOS: { shadowOffset: {0,1}, shadowOpacity: 0.2, shadowRadius: 2 }
-          Android: elevation: 2
-Elevated: iOS: { shadowOffset: {0,4}, shadowOpacity: 0.3, shadowRadius: 8 }
-          Android: elevation: 4
-Modal:    iOS: { shadowOffset: {0,10}, shadowOpacity: 0.4, shadowRadius: 25 }
-          Android: elevation: 8
-```
-
-### Component Patterns
-
-```
-Button sizes:
-  sm: h-32, px-12, text-13
-  md: h-40, px-16, text-15 (default)
-  lg: h-48, px-20, text-16
-
-Button variants (same as web):
-  primary:   bg-brand-500, text-white, active: bg-brand-700
-  secondary: bg-neutral-700, border-neutral-600, text-neutral-100
-  ghost:     bg-transparent, text-neutral-200, active: bg-neutral-600
-  danger:    bg-red-600, text-white
-
-Input: bg-neutral-800, border-neutral-600, focus-border: brand-500, text-white, h-44
-Card:  bg-neutral-800, border-neutral-700, radius-xl(14), shadow-card
-Badge: radius-full, px-10, py-2, text-12
-```
-
-### Animations
-
-```
-Timing:
-  fast: 120ms   base: 180ms   slow: 300ms
-Easing: cubic-bezier(0.22, 1, 0.36, 1) — use Reanimated's Easing.bezier(0.22, 1, 0.36, 1)
-
-Patterns:
-  - List items: fade-in + slide-up (8px)
-  - Modals: scale-in (0.95 -> 1) + fade
-  - Buttons: scale(0.97) on press (tactile)
-  - Bottom sheet: slide-up from bottom
-  - Screen transitions: horizontal slide (stack), fade (tabs)
-```
-
-### Theme Support
-
-The app supports multiple themes (same as web):
-- **Default:** Teal accent on cool slate
-- **Charcoal Gold:** Amber/gold accent (#f59e0b) on warm charcoal
-- **Warm Copper:** Orange accent (#f97316) on earthy warm grays
-
-Theme switching changes the brand color palette. Store selected theme in MMKV and apply via NativeWind CSS variables or a theme context.
+Follows `docs/design-system.md`: warm neutrals, a single ultramarine accent (`#3346d3`; `#5f70f3` in dark mode), and light/dark following the device. The tokens live in `mobile/src/lib/theme.ts`. Icons are rendered from the Optimus mark by `scripts/generate-app-icons.mjs`: web app icons, the iPhone home-screen icon, the Android adaptive icon (with monochrome layer), the splash screen and the notification icon.
 
 ---
 
 ## Architecture
 
 ```
-optimus-mobile/
-├── app/                          # Expo Router (file-based)
-│   ├── _layout.tsx               # Root layout (providers, fonts)
-│   ├── (auth)/
-│   │   ├── login.tsx
-│   │   └── _layout.tsx
-│   ├── (tabs)/                   # Main tab navigator
-│   │   ├── _layout.tsx           # Tab bar config
-│   │   ├── index.tsx             # Dashboard
-│   │   ├── tasks.tsx             # Tasks
-│   │   ├── calendar.tsx          # Calendar
-│   │   ├── notes.tsx             # Notes
-│   │   ├── resources.tsx         # Resources
-│   │   └── habits.tsx            # Routines (Checklist + Day Plan)
-│   ├── task/[id].tsx             # Task detail (push screen)
-│   ├── note/[id].tsx             # Note editor (push screen)
-│   ├── resource/[id].tsx         # Resource detail
-│   ├── flashcard-study/[id].tsx  # Flashcard study mode
-│   └── +not-found.tsx
-├── components/
-│   ├── ui/                       # Reusable primitives
-│   │   ├── Button.tsx
-│   │   ├── Input.tsx
-│   │   ├── Card.tsx
-│   │   ├── Badge.tsx
-│   │   ├── Modal.tsx             # Bottom sheet modal
-│   │   ├── Toast.tsx
-│   │   ├── Spinner.tsx
-│   │   ├── Toggle.tsx
-│   │   ├── Tabs.tsx
-│   │   ├── EmptyState.tsx
-│   │   ├── SearchBar.tsx
-│   │   └── Avatar.tsx
-│   ├── dashboard/
-│   │   ├── GreetingHeader.tsx
-│   │   ├── TodaysTasksWidget.tsx
-│   │   ├── UpcomingEventsWidget.tsx
-│   │   ├── WeeklyPulseWidget.tsx
-│   │   └── QuickCaptureCard.tsx
-│   ├── tasks/
-│   │   ├── TaskListItem.tsx      # Swipeable row
-│   │   ├── TaskQuickAdd.tsx
-│   │   ├── TaskFilters.tsx
-│   │   └── SubtaskList.tsx
-│   ├── calendar/
-│   │   ├── MonthView.tsx
-│   │   ├── DayView.tsx
-│   │   ├── EventCard.tsx
-│   │   └── EventForm.tsx
-│   ├── notes/
-│   │   ├── NoteListItem.tsx
-│   │   ├── NoteEditor.tsx        # 10tap-editor wrapper
-│   │   └── NotebookPicker.tsx
-│   ├── resources/
-│   │   ├── ResourceCard.tsx
-│   │   ├── FlashcardDeckCard.tsx
-│   │   ├── FlashcardStudy.tsx    # Full-screen flip cards
-│   │   └── ReadingListItem.tsx
-│   └── habits/
-│       ├── ChecklistToday.tsx
-│       ├── ChecklistHistory.tsx
-│       ├── DayPlanTimeline.tsx
-│       └── DayPlanBlockCard.tsx
-├── services/
-│   └── api.ts                    # Port of web's api.js (same endpoints)
-├── stores/
-│   ├── authStore.ts              # Zustand — auth state + token
-│   └── themeStore.ts             # Zustand — theme preference
-├── hooks/                        # TanStack Query hooks (mirror web hooks)
-│   ├── useTasks.ts
-│   ├── useNotes.ts
-│   ├── useEvents.ts
-│   ├── useResources.ts
-│   ├── useFlashcards.ts
-│   ├── useReadingList.ts
-│   ├── useChecklist.ts
-│   ├── useDayPlan.ts
-│   └── useDashboard.ts
-├── lib/
-│   ├── theme.ts                  # Color tokens, typography, spacing
-│   ├── queryClient.ts            # TanStack Query config
-│   └── utils.ts                  # Date formatting, helpers
-└── assets/
-    └── fonts/
+mobile/
+├── app.config.ts           identity, App Link for Google OAuth, notification icon
+├── eas.json                development / preview (APK) / production (AAB)
+├── src/app/                Expo Router screens
+│   ├── _layout.tsx         providers, Stack.Protected sign-in gate, push tap routing
+│   ├── sign-in.tsx
+│   ├── (tabs)/             index (Today), tasks, calendar, notes, more
+│   └── mobile/oauth/google.tsx
+├── src/auth/AuthProvider.tsx
+├── src/lib/                api.ts (bearer + rotation), session.ts, config.ts, theme.ts
+├── src/push/push.ts        channels, registration, tap → screen mapping
+└── src/components/ui.tsx
 ```
 
----
-
-## Navigation Structure
-
-```
-Bottom Tab Bar (5 tabs + More):
-┌─────────┬─────────┬──────────┬─────────┬──────────┐
-│  Home   │  Tasks  │ Calendar │  Notes  │   More   │
-└─────────┴─────────┴──────────┴─────────┴──────────┘
-
-"More" tab opens a screen with:
-  - Resources (Study Resources / Flashcards / Reading List)
-  - Routines (Checklist / Day Plan)
-  - Settings
-
-Stack screens (pushed on top of tabs):
-  - Task detail
-  - Note editor
-  - Flashcard study mode
-  - Event detail
-```
-
-Tab bar styling:
-- Background: neutral-900 with top border (neutral-700)
-- Active icon: brand-500 (teal)
-- Inactive icon: neutral-400
-- Labels: 11px, medium weight
-- Height: 56px (plus safe area)
-
----
-
-## Screen Specifications
-
-### 1. Dashboard (Home Tab)
-
-**Layout:** Scrollable vertical list of widget cards
-
-**Widgets:**
-1. **Greeting Header** — "Good morning, Siddharth" + date + weather icon (optional)
-2. **Today's Tasks** — Top 5 tasks due today, checkbox toggle, "View all" link
-3. **Upcoming Events** — Next 3 events with time + calendar color dot
-4. **Weekly Pulse** — Tasks completed this week (bar chart or ring), streak count
-5. **Quick Capture** — Text input that creates a task or note (single tap)
-
-**Interactions:**
-- Pull-to-refresh all widgets
-- Tap task → navigate to task detail
-- Tap event → navigate to calendar day view
-- Quick capture: keyboard opens inline, submit creates task
-
----
-
-### 2. Tasks
-
-**Default View:** Flat list grouped by status sections
-
-**Sections:**
-1. **Quick Add Bar** (pinned top) — text input + priority picker + submit
-2. **Active Tasks** — Grouped: In Progress → To Do (sorted by position/priority)
-3. **Deferred (Later)** — Collapsed section, expandable
-4. **Completed** — Last 10, collapsed by default
-
-**List Item:**
-- Checkbox (left) + title + priority dot (colored) + due date badge (right)
-- Swipe right: complete
-- Swipe left: defer / delete
-- Long press: drag to reorder
-- Tap: push to Task Detail screen
-
-**Task Detail Screen (push):**
-- Title (editable)
-- Status picker (segmented control: todo / in_progress / on_hold / done)
-- Priority picker (segmented: low / medium / high / urgent)
-- Due date (date picker)
-- Project (picker from existing projects)
-- Description (multiline text)
-- Subtasks (inline add + toggle)
-- Actions: Archive, Delete (destructive, confirm)
-
-**Filters (horizontal chip row below quick add):**
-- All, Today, Upcoming, High Priority, By Project
-
----
-
-### 3. Calendar
-
-**Default View:** Month view with dot indicators for events
-
-**Month View:**
-- Calendar grid (react-native-calendars)
-- Dots under dates that have events (colored by calendar)
-- Tap date → shows day's events in a bottom list
-- Tap event → event detail bottom sheet
-
-**Day View (push or expand):**
-- Timeline view (hourly slots)
-- Event blocks positioned by time, colored by calendar
-- Tap empty slot → create event
-- Tap event → edit event bottom sheet
-
-**Event Form (bottom sheet):**
-- Title
-- Start time / End time (time pickers)
-- All day toggle
-- Calendar picker (colored circles)
-- Location (text)
-- Description (text)
-- Save / Delete
-
-**Header:** Month/Year title, left/right arrows, "Today" button
-
----
-
-### 4. Notes
-
-**Default View:** List of notes (sorted by last updated)
-
-**List Screen:**
-- Search bar (top)
-- Tabs: All | Journals | Pinned
-- Note cards: title + first line preview + notebook name + timestamp
-- Tap → push to editor
-- Swipe left: pin / delete
-- FAB: + New Note
-
-**Editor Screen (push):**
-- Back button (auto-saves)
-- Title input (large, bold)
-- Notebook picker (chip/dropdown)
-- Rich text editor (10tap-editor):
-  - Toolbar: Bold, Italic, Heading, List, Checkbox, Code, Link
-  - Full TipTap content compatibility (JSON format)
-- Auto-save indicator ("Saved" / "Saving...")
-- Overflow menu: Pin, Delete, Move to notebook
-
-**Journal Mode:**
-- Calendar date picker at top
-- Creates/opens journal entry for selected date
-- Uses journal template if new
-
----
-
-### 5. Resources
-
-**Tabbed Screen:** Study Resources | Flashcards | Reading List
-
-#### Tab: Study Resources
-- Grid/list of resource cards
-- Filter chips: All, PDF, DOC, Image, Link, Other
-- Card: icon (by type) + title + notes preview
-- Tap: open URL or view detail
-- FAB: + Add Resource
-
-#### Tab: Flashcards
-- Grid of deck cards (name + card count + due-for-review count)
-- Tap deck → Study screen (push)
-- **Study Screen:**
-  - Full-screen card with flip animation (Reanimated)
-  - Front → tap/swipe to flip → Back
-  - Rating buttons: Again / Hard / Good / Easy (spaced repetition)
-  - Progress bar (cards remaining)
-  - Swipe right: next card
-- FAB: + New Deck
-
-#### Tab: Reading List
-- List items: title + URL domain + status badge + progress bar
-- Tap: open URL in in-app browser
-- Swipe: change status (unread → reading → completed)
-- Progress slider on detail
-
----
-
-### 6. Habits (Routines)
-
-**Tabbed Screen:** Checklist | Day Plan
-
-#### Tab: Checklist (Today)
-- Sections with collapsible headers
-- Checkbox items within each section
-- Completion percentage at top (circular progress)
-- Toggle: Today | Week | Month view
-- **Week view:** 7-column grid showing completion dots per day
-- **Month view:** 30-day heatmap style grid
-- Tap item: toggle completion
-- Long press: edit item
-- FAB: + Add Item (with section picker)
-
-#### Tab: Day Plan
-- Timeline view (vertical, scrollable)
-- Time blocks: colored cards with title + time range
-- Tap block: edit (bottom sheet)
-- Long press + drag: reorder
-- FAB: + Add Block (title, start time, end time, color)
-- Daily status/mood at top (optional)
+Server pieces added for the app and push:
+- `src/lib/push/*`: subscriptions, delivery queue, reminders, Expo and Web Push senders.
+- `src/app/api/notifications/push`: register, status, unregister, and `/test`.
+- `src/lib/push/scheduler.js`: runs the push job every minute inside the server. `src/app/api/jobs/push` runs it on demand.
+- `migrations/20261123_push_notifications.sql`.
+- `src/app/manifest.js` and `public/sw.js`: the installable web app and Web Push.
 
 ---
 
 ## API Integration
 
-The mobile app connects to the **same backend** as the web app. The base URL points to the deployed Next.js API.
+The mobile session contract is implemented on the server:
+- Login and signup take `X-Optimus-Client: mobile` and return `token` and `expiresAt`.
+- Requests send `Authorization: Bearer`.
+- `POST /api/auth/refresh` rotates the token atomically; the app persists the new token before using it.
 
-```
-Base URL: https://<your-domain>/api
-Auth: Cookie-based (optimus_token) — for mobile, use Authorization header with JWT token stored in MMKV
-```
-
-**Adaptation needed on backend:**
-- Add `Authorization: Bearer <token>` header support alongside cookie auth (check both in middleware)
-- This is a single-line change in the existing auth middleware
-
-**Services to port (from web `src/services/api.js`):**
-- `authService` — login, signup, logout, me, profile
-- `taskService` — CRUD, subtasks, bulk reorder, dependencies
-- `eventService` — CRUD (with calendar_id)
-- `calendarService` — CRUD
-- `noteService` — CRUD (with notebook_id)
-- `notebookService` — CRUD
-- `resourceService` — CRUD
-- `flashcardDeckService` — CRUD, cards, review
-- `readingListService` — CRUD
-- `checklistService` — sections, items, toggle, history
-- `dayPlanService` — blocks CRUD, reorder, status
-- `dashboardService` — stats, indicators
+Responses use snake_case and request bodies use camelCase, as on the web. The app's API client is `mobile/src/lib/api.ts`. Port the web's service modules from `src/services/api.js` screen by screen.
 
 ---
 
 ## Offline Strategy
 
-**Phase 1 (MVP):** Online-only with graceful error states
-- Show cached data from TanStack Query while refetching
-- "No connection" banner when offline
-- Queue failed mutations for retry
+**Now:** online, showing TanStack Query's cached data while it refetches. A saved session survives starting offline.
 
-**Phase 2:** Basic offline support
-- Cache task list, today's events, checklist in MMKV
-- Offline task completion + checklist toggles
-- Sync queue when back online
+**Later:** persist the query cache, queue task completions and routine toggles offline, and replay them when back online.
 
 ---
 
-## In-App Notifications
-
-- Project collaboration activity
-- Project invitations and responses
-- Authenticated notification history and read state
-
-Remote push delivery and scheduled task/event reminders are intentionally out of scope.
-
----
-
-## Build & Deployment
+## Build & Distribution
 
 ```
-Development:    npx expo start (Expo Go or dev client)
-iOS Build:      eas build --platform ios
-Android Build:  eas build --platform android
-OTA Updates:    eas update (Expo Updates for instant JS patches)
+Dev build (once):   npx eas-cli@latest build -p android --profile development
+Dev server:         npx expo start --dev-client
+Team APK:           npx eas-cli@latest build -p android --profile preview
+JS-only update:     npx eas-cli@latest update --channel preview
+Play (optional):    npx eas-cli@latest build -p android --profile production
 ```
+
+One-time setup (EAS project, Firebase/FCM, server variables) is in `mobile/README.md`.
 
 ---
 
 ## Implementation Phases
 
-### Phase 1 — Foundation (Week 1-2)
-- [ ] Expo project setup with Expo Router
-- [ ] NativeWind v4 + theme tokens from design system
-- [ ] Auth flow (login screen, token storage, protected routes)
-- [ ] API service layer (port from web)
-- [ ] Tab navigation + basic screen shells
-- [ ] UI component library (Button, Input, Card, Badge, Modal, Toast)
+### Phase 1 — Foundation ✅
+- [x] Expo SDK 58 app with Expo Router, TypeScript, lint and doctor checks
+- [x] Sign-in, secure session storage, token rotation, sign-out
+- [x] Tab shell (Today, Tasks, Calendar, Notes, More) and theme tokens
+- [x] Push: device registration, Android channels, tap routing, notification settings, test push
+- [x] Server push pipeline: event reminders, morning agenda, invitation pushes, Expo receipts
+- [x] iPhone path: installable web app, Web Push, Settings → Notifications
+- [x] App icons, adaptive icon, notification icon
+- [ ] One-time setup: EAS project ID, Firebase `google-services.json`, FCM key, server environment variables
 
-### Phase 2 — Core Screens (Week 3-4)
-- [ ] Dashboard with widgets
-- [ ] Tasks list + quick add + task detail
-- [ ] Calendar month view + day event list
-- [ ] Notes list + rich text editor
+### Phase 2 — Daily use ✅
+- [x] Today: agenda (events, day plan, due tasks), routines, needs attention, coming up
+- [x] Morning review: today's schedule and due tasks, apply, adjust or skip the day plan, snooze with a local reminder; the morning agenda push opens it
+- [x] Tasks: list and filters (`status=open` added to the API), quick capture with the shared parser, task detail, subtasks, focus-block scheduling in free time
+- [x] Calendar: agenda, day and week views, event detail and status, create and edit events, Google connect and sync
+- [x] Notes: notebooks, pinned, search, the BlockNote editor as an Expo DOM component with autosave and conflict handling
+- [x] Notifications screen: list, accept or decline invitations; push taps open tasks, notes, calendar days and invitations
+- [ ] Not yet on the phone: note attachments, `@` mentions and writing help, code highlighting, editing a repeating event's times
 
-### Phase 3 — Extended Screens (Week 5-6)
-- [ ] Resources (study resources + flashcards with study mode + reading list)
-- [ ] Habits — Checklist today + history views
-- [ ] Habits — Day Plan timeline
+### Phase 3 — Everything else
+- [ ] Projects and Sprints
+- [ ] Assistant
+- [ ] Library: resources, flashcard study, reading list, bookmarks
+- [ ] Settings: profile photo, sessions, in-app account deletion (currently opens the web page)
+- [ ] Whiteboards: view-only
 
-### Phase 4 — Polish (Week 7-8)
-- [ ] Swipe actions on list items
-- [ ] Drag-to-reorder (tasks, checklist, day plan)
-- [ ] Pull-to-refresh everywhere
-- [ ] Smooth animations and transitions
-- [ ] Error states, empty states, loading skeletons
-- [ ] Haptic feedback on key actions
-
-### Phase 5 — Ship
-- [ ] App icon + splash screen (dark, brand teal accent)
-- [ ] EAS build setup (iOS + Android)
-- [ ] TestFlight / internal testing
-- [ ] App Store + Play Store submission
+### Phase 4 — Polish
+- [ ] Swipe actions, drag to reorder, pull to refresh, haptics
+- [ ] Offline queue for task completions and routine toggles
+- [ ] Loading skeletons, empty and error states
 
 ---
 
@@ -759,7 +359,7 @@ Response 200:
 List tasks with filtering and sorting.
 ```
 Query Params:
-  status        string    Filter by status (todo, in_progress, on_hold, done)
+  status        string    Filter by status (todo, in_progress, on_hold, done), or "open" for every unfinished task
   priority      string    Filter by priority (low, medium, high, urgent)
   search        string    Search title & description (ILIKE)
   project_id    string    Filter by project

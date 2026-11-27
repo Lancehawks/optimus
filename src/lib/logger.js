@@ -14,7 +14,7 @@ function write(level, event, context = {}, error = null) {
     level,
     event,
     service: "optimus-web",
-    release: process.env.VERCEL_GIT_COMMIT_SHA || process.env.GIT_COMMIT_SHA || undefined,
+    release: process.env.VERCEL_GIT_COMMIT_SHA || process.env.SOURCE_COMMIT || process.env.GIT_COMMIT_SHA || undefined,
     ...context,
     error: serializeError(error),
   });

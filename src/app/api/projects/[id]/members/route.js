@@ -1,6 +1,7 @@
 import { withAuth, apiResponse, apiError } from "@/lib/apiUtils";
 import { recordProjectActivityAfterResponse } from "@/lib/collaborationActivity";
 import { createProjectInvitationNotification } from "@/lib/notifications";
+import { queuePushAfterResponse } from "@/lib/push/queue";
 import {
   createProjectInvitation,
   getProjectForMember,
@@ -60,12 +61,13 @@ export const POST = withAuth(async (request, { params }) => {
     }
 
     const invitation = await createProjectInvitation(id, request.user.id, user.id);
-    await createProjectInvitationNotification({
+    const notification = await createProjectInvitationNotification({
       invitationId: invitation.id,
       projectId: id,
       inviterUserId: request.user.id,
       inviteeUserId: user.id,
     });
+    queuePushAfterResponse([notification?.id]);
 
     recordProjectActivityAfterResponse({
       projectId: id,

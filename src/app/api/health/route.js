@@ -5,6 +5,7 @@ import { isEmailDeliveryConfigured } from "@/lib/email";
 import { validateEncryptionConfiguration } from "@/lib/secretEncryption";
 import { validateMobileGoogleOAuthReturnUrl } from "@/lib/googleOAuthPrimitives";
 import {
+  isIosAppConfigured,
   validateAndroidAssetLinks,
   validateAppleAppSiteAssociation,
   validateMobileAppLinkOrigin,
@@ -22,7 +23,7 @@ export async function GET() {
     publicUrl: Boolean(process.env.NEXT_PUBLIC_SITE_URL),
     mobileGoogleOAuthReturn: validateMobileGoogleOAuthReturnUrl(),
     mobileAppLinkOrigin: validateMobileAppLinkOrigin(),
-    appleAppSiteAssociation: validateAppleAppSiteAssociation(),
+    appleAppSiteAssociation: !isIosAppConfigured() || validateAppleAppSiteAssociation(),
     androidAssetLinks: validateAndroidAssetLinks(),
   };
 
@@ -53,7 +54,7 @@ export async function GET() {
     {
       status: productionReady ? "ok" : "not_ready",
       checks,
-      release: process.env.VERCEL_GIT_COMMIT_SHA || process.env.GIT_COMMIT_SHA || "unknown",
+      release: process.env.VERCEL_GIT_COMMIT_SHA || process.env.SOURCE_COMMIT || process.env.GIT_COMMIT_SHA || "unknown",
       timestamp: new Date().toISOString(),
     },
     productionReady ? 200 : 503

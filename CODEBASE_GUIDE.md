@@ -113,7 +113,7 @@ sequenceDiagram
 | Drag/drop | dnd-kit | task list and Kanban components |
 | Calendar integration | Google OAuth and Calendar APIs | `src/lib/google*.js`, Google API routes |
 | Email | Resend HTTP API | `src/lib/email.js` |
-| Analytics | Vercel Analytics | root app layout |
+| Analytics | Vercel Analytics (only when hosted on Vercel) | root app layout |
 | Testing | Node's test runner + Playwright | `tests/`, `e2e/` |
 | CI | GitHub Actions + PostgreSQL 17 | `.github/workflows/ci.yml` |
 

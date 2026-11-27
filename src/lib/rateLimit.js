@@ -1,13 +1,9 @@
 import crypto from "crypto";
+import { getClientIp as getTrustedClientIp } from "@/lib/clientIp";
 import { queryWithConnectionRetry } from "@/lib/db";
 
 function getClientIp(request) {
-  return (
-    request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("cf-connecting-ip")?.trim() ||
-    request.headers.get("x-real-ip")?.trim() ||
-    "unknown"
-  );
+  return getTrustedClientIp(request) || "unknown";
 }
 
 function hashIdentifier(identifier) {

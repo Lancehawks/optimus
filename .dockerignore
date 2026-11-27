@@ -1,0 +1,17 @@
+# Keep the build context small and free of secrets.
+.git
+.github
+.next
+node_modules
+mobile
+tests
+e2e
+playwright-report
+test-results
+coverage
+backups
+.env*
+!.env.example
+*.pem
+.DS_Store
+.claude
