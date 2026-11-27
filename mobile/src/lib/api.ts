@@ -7,10 +7,14 @@ import { clearSession, loadSession, saveSession, type StoredSession } from "./se
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  // The response body, for errors that carry more than a message (a note
+  // save conflict returns the latest note).
+  data: any;
+  constructor(message: string, status: number, data: any = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -98,7 +102,7 @@ export async function api<T = unknown>(path: string, options: Omit<RequestOption
   const response = await rawFetch(path, { ...options, token: session?.token });
   const data = await readBody(response);
   if (response.status === 401 && session) await forgetSession();
-  if (!response.ok) throw new ApiError(data?.error || `Request failed (${response.status})`, response.status);
+  if (!response.ok) throw new ApiError(data?.error || `Request failed (${response.status})`, response.status, data);
   return data as T;
 }
 
@@ -119,6 +123,16 @@ export async function signOutOfServer() {
   } finally {
     await forgetSession();
   }
+}
+
+// Builds a query string, skipping empty values.
+export function withQuery(path: string, params: Record<string, string | number | boolean | null | undefined>) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
+  }
+  const query = search.toString();
+  return query ? `${path}?${query}` : path;
 }
 
 export type User = {

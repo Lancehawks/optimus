@@ -5,11 +5,15 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@shared/*": [
+        "../src/lib/*"
       ]
     },
     "types": [
       "node"
-    ]
+    ],
+    "allowJs": true
   },
   "include": [
     "**/*.ts",

@@ -9,9 +9,14 @@ const light = {
   heading: "#1a1917",
   body: "#393734",
   muted: "#79746c",
+  borderStrong: "#c9c4bc",
+  pressed: "#efede9",
   accent: "#3346d3",
+  accentSoft: "#eceefc",
   onAccent: "#ffffff",
   danger: "#c2410c",
+  warning: "#b45309",
+  success: "#15803d",
 };
 
 const dark: typeof light = {
@@ -21,9 +26,14 @@ const dark: typeof light = {
   heading: "#efeeeb",
   body: "#d3d0ca",
   muted: "#8c8880",
+  borderStrong: "#45433f",
+  pressed: "#201f1d",
   accent: "#5f70f3",
+  accentSoft: "#1d2142",
   onAccent: "#ffffff",
   danger: "#fb923c",
+  warning: "#fbbf24",
+  success: "#22c55e",
 };
 
 export type Theme = typeof light;

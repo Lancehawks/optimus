@@ -55,6 +55,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-router",
     "expo-secure-store",
     "expo-web-browser",
+    "@react-native-community/datetimepicker",
     [
       "expo-notifications",
       {

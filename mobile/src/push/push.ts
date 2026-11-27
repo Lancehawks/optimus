@@ -99,16 +99,26 @@ export async function sendTestPush() {
   });
 }
 
-// Maps the web path a push carries to a screen in this app.
+// Maps the web path a push or notification carries to a screen in this app.
 export function routeForPush(data: Record<string, unknown> | undefined): string {
   const href = typeof data?.href === "string" ? data.href : "";
-  if (data?.type === "project_invitation" || data?.type === "project_invitation_accepted") return "/more";
+  // Only plain IDs and dates, so a value can't point at another route.
+  const param = (name: string) => href.match(new RegExp(`[?&]${name}=([A-Za-z0-9-]+)(?:[&#]|$)`))?.[1];
+  if (data?.type === "project_invitation" || data?.type === "project_invitation_accepted") return "/notifications";
+  // The morning agenda and a snoozed review both open the morning review.
+  if (data?.type === "daily_agenda" || data?.type === "morning_review") return "/review";
   if (href.startsWith("/calendar")) {
-    const date = href.match(/[?&]date=(\d{4}-\d{2}-\d{2})/)?.[1];
-    return date ? `/calendar?date=${date}` : "/calendar";
+    const date = param("date");
+    return date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? `/calendar?date=${date}` : "/calendar";
   }
-  if (href.startsWith("/tasks")) return "/tasks";
-  if (href.startsWith("/notes")) return "/notes";
+  if (href.startsWith("/tasks")) {
+    const id = param("task_id");
+    return id ? `/task/${id}` : "/tasks";
+  }
+  if (href.startsWith("/notes")) {
+    const id = param("note_id");
+    return id ? `/note/${id}` : "/notes";
+  }
   if (href.startsWith("/settings")) return "/more";
   return "/";
 }

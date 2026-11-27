@@ -33,7 +33,8 @@ A native iOS build can come later from the same Expo code if an Apple Developer 
 | Data | TanStack Query (mirrors the web hooks in `src/hooks`) |
 | Auth storage | `expo-secure-store` |
 | Push | `expo-notifications`, with Android channels "reminders" and "updates" |
-| Rich text | BlockNote through an Expo DOM component (phase 2) |
+| Rich text | BlockNote through an Expo DOM component |
+| Shared code | Pure modules from `src/lib` (`@shared/*`): time zones, quick capture, time blocking |
 | Icons | `@expo/vector-icons` (Feather) |
 | Build | EAS Build and EAS Update |
 
@@ -116,12 +117,14 @@ One-time setup (EAS project, Firebase/FCM, server variables) is in `mobile/READM
 - [x] App icons, adaptive icon, notification icon
 - [ ] One-time setup: EAS project ID, Firebase `google-services.json`, FCM key, server environment variables
 
-### Phase 2 — Daily use
-- [ ] Today: day plan, routines, tasks due today, next events
-- [ ] Tasks: list and filters, quick capture (port `src/lib/quickCaptureParser.js`), task detail, subtasks, scheduling
-- [ ] Calendar: agenda, day and week views, event detail and status, Google connect (App Link return already handled)
-- [ ] Notes: notebooks and list, BlockNote editor as an Expo DOM component
-- [ ] Notifications screen: list, accept or decline invitations (push taps currently open More)
+### Phase 2 — Daily use ✅
+- [x] Today: agenda (events, day plan, due tasks), routines, needs attention, coming up
+- [x] Morning review: today's schedule and due tasks, apply, adjust or skip the day plan, snooze with a local reminder; the morning agenda push opens it
+- [x] Tasks: list and filters (`status=open` added to the API), quick capture with the shared parser, task detail, subtasks, focus-block scheduling in free time
+- [x] Calendar: agenda, day and week views, event detail and status, create and edit events, Google connect and sync
+- [x] Notes: notebooks, pinned, search, the BlockNote editor as an Expo DOM component with autosave and conflict handling
+- [x] Notifications screen: list, accept or decline invitations; push taps open tasks, notes, calendar days and invitations
+- [ ] Not yet on the phone: note attachments, `@` mentions and writing help, code highlighting, editing a repeating event's times
 
 ### Phase 3 — Everything else
 - [ ] Projects and Sprints
@@ -356,7 +359,7 @@ Response 200:
 List tasks with filtering and sorting.
 ```
 Query Params:
-  status        string    Filter by status (todo, in_progress, on_hold, done)
+  status        string    Filter by status (todo, in_progress, on_hold, done), or "open" for every unfinished task
   priority      string    Filter by priority (low, medium, high, urgent)
   search        string    Search title & description (ILIKE)
   project_id    string    Filter by project

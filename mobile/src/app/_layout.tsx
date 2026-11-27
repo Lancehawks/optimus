@@ -44,10 +44,25 @@ function RootNavigator() {
 
   if (status === "loading") return <View style={{ flex: 1, backgroundColor: theme.canvas }} />;
 
+  // Detail screens get a native header with a back button.
+  const detail = {
+    headerShown: true,
+    headerStyle: { backgroundColor: theme.canvas },
+    headerTintColor: theme.heading,
+    headerShadowVisible: false,
+    headerTitleStyle: { fontSize: 16, fontWeight: "600" as const },
+  };
+
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.canvas } }}>
       <Stack.Protected guard={status === "signedIn"}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="task/[id]" options={{ ...detail, title: "Task" }} />
+        <Stack.Screen name="event/[id]" options={{ ...detail, title: "Event" }} />
+        <Stack.Screen name="event/edit" options={{ ...detail, title: "Event", presentation: "modal" }} />
+        <Stack.Screen name="note/[id]" options={{ ...detail, title: "Note" }} />
+        <Stack.Screen name="notifications" options={{ ...detail, title: "Notifications" }} />
+        <Stack.Screen name="review" options={{ ...detail, title: "Morning review", presentation: "modal" }} />
         <Stack.Screen name="mobile/oauth/google" options={{ presentation: "modal" }} />
       </Stack.Protected>
       <Stack.Protected guard={status === "signedOut"}>
