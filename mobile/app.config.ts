@@ -5,9 +5,13 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 // build profiles or on expo.dev), so nothing here is tied to one server.
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "https://optimus.lancehawks.com";
 const ANDROID_PACKAGE = process.env.ANDROID_PACKAGE ?? "com.lancehawks.optimus";
-// Paste the project ID that `eas init` prints (public, not a secret). Push
-// tokens and over-the-air updates need it.
-const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID || "";
+// The Expo organization that owns the app on expo.dev. Without it, EAS uses
+// whichever account is signed in on the computer.
+const EXPO_OWNER = process.env.EXPO_OWNER ?? "lancehawks";
+// The project ID that `eas init` prints (public, not a secret). Push tokens
+// and over-the-air updates need it. It's written here, not only read from the
+// environment, because EAS's build servers don't have your local variables.
+const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID || "d92da5fa-ae04-4775-859a-ce1ff01f6056";
 // Firebase config for push on Android. EAS can supply it as a file secret.
 const GOOGLE_SERVICES_FILE = process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json";
 
@@ -17,6 +21,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "Optimus",
   slug: "optimus",
+  owner: EXPO_OWNER,
   version: "1.0.0",
   orientation: "portrait",
   icon: "./assets/icon.png",

@@ -1,11 +1,12 @@
 import { useEffect } from "react";
-import { View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
+import { API_URL } from "@/lib/config";
 import { useTheme } from "@/lib/theme";
 import { markPushRead, routeForPush } from "@/push/push";
 
@@ -72,7 +73,21 @@ function RootNavigator() {
   );
 }
 
+// The app is for phones. In a browser (`expo start` then "w"), point to the
+// website instead of failing on native-only modules (push, secure storage).
+function WebNotice() {
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 }}>
+      <Text style={{ fontSize: 20, fontWeight: "600" }}>Optimus runs on Android</Text>
+      <Text style={{ fontSize: 15, textAlign: "center", maxWidth: 420 }}>
+        Open this project on an Android phone or emulator. In a browser, use the website at {API_URL}.
+      </Text>
+    </View>
+  );
+}
+
 export default function RootLayout() {
+  if (Platform.OS === "web") return <WebNotice />;
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
