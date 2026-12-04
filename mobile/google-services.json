@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "234266062407",
+    "project_id": "optimus-f2c26",
+    "storage_bucket": "optimus-f2c26.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:234266062407:android:d1faffe5a887785c6b4b62",
+        "android_client_info": {
+          "package_name": "com.lancehawks.optimus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyArPm48OPf8LunReP1uKJ0jbDxE50vzVpU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
